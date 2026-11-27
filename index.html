@@ -619,6 +619,10 @@ footer ul{list-style:none;padding:0;margin:10px 0} footer li{padding:5px 0}
       <span class="ok-badge">✓ Order Placed Successfully</span>
       <h4>Thank you — your order is in.</h4>
       <p style="color:var(--muted);margin:0">Your order has gone straight to the shop's dashboard — the team can already see it with your pickup time. No email to send, and no call needed to place this order. Everything you placed is saved under <strong>My Orders</strong>, where only you see it — just come to the counter at your pickup time and pay there.</p>
+      <div class="review-ask" style="margin:16px 0">
+        <p><strong>Enjoyed it?</strong> Leave us a Google review — it takes a few seconds and really helps our little pink shop get found by more boba lovers. You can review right now, or later from <strong>My Orders</strong> once you've picked up.</p>
+        <a class="btn btn-pink" href="https://www.google.com/maps/search/?api=1&amp;query=Boba+Chingona+320+S+Gaffey+St+San+Pedro+CA+90731" target="_blank" rel="noopener">Leave a Google Review</a>
+      </div>
       <pre id="orderSummary"></pre>
       <div class="cta-row">
         <button class="btn btn-pink" id="trackOrderBtn" type="button">See My Order &amp; Its Status</button>
@@ -626,14 +630,10 @@ footer ul{list-style:none;padding:0;margin:10px 0} footer li{padding:5px 0}
       <div class="cta-row" style="margin-top:10px">
         <button class="btn btn-ghost" id="newOrderBtn" type="button">Start a New Order</button>
       </div>
-      <div class="review-ask">
-        <p><strong>Enjoyed it?</strong> Leave us a Google review — it takes a few seconds and really helps our little pink shop get found by more boba lovers.</p>
-        <a class="btn btn-pink" href="https://www.google.com/maps/search/?api=1&amp;query=Boba+Chingona+320+S+Gaffey+St+San+Pedro+CA+90731" target="_blank" rel="noopener">Leave a Google Review</a>
-      </div>
       <p class="note">Need to reach the shop about something else? Use the Call button on the main page — it shows the shop's number clearly on this page.</p>
     </div>
     <div id="myOrdersView" style="display:none">
-      <p style="color:var(--muted);margin:0 0 14px">These are the orders <strong>you</strong> placed on this page — your items, your total, your pickup time, and the shop's live status for each one. Only you see your orders here.</p>
+      <p style="color:var(--muted);margin:0 0 14px">These are the orders <strong>you</strong> placed on this page — your items, your total, your pickup time, and the shop's live status for each one. Only you see your orders here. Once you've picked an order up, it leaves this list and a quick Google review link takes its place.</p>
       <div id="myOrdersList"></div>
       <div class="cta-row" style="margin-top:14px">
         <button class="btn btn-ghost" id="backToCartBtn" type="button">Back to Your Order</button>
@@ -961,14 +961,31 @@ var myOrders = [];
 var CUST_STATUS = { 'New':'Received by the shop', 'Preparing':'Being prepared', 'Ready':'Ready for pickup', 'Done':'Picked up' };
 function renderMyOrders(){
   var btn = document.getElementById('myOrdersBtn');
-  document.getElementById('myOrdersCount').textContent = myOrders.length;
-  btn.style.display = myOrders.length ? 'inline-flex' : 'none';
+  var active = myOrders.filter(function(o){ return o.status !== 'Done'; });
+  var completed = myOrders.filter(function(o){ return o.status === 'Done' && !o.reviewDismissed; });
+  var countEl = document.getElementById('myOrdersCount');
+  /* The header badge counts only orders still in progress. The moment an
+     order is picked up (Done) it stops counting, so no stale "1 order"
+     stays showing at the top after pickup. */
+  countEl.textContent = active.length;
+  countEl.style.display = active.length ? '' : 'none';
+  btn.style.display = (active.length || completed.length) ? 'inline-flex' : 'none';
   var box = document.getElementById('myOrdersList');
   if (!myOrders.length){
     box.innerHTML = '<div class="dash-empty"><strong>No orders placed yet</strong>When you place a pickup order, everything you ordered will show up here — only for you.</div>';
     return;
   }
-  box.innerHTML = myOrders.slice().reverse().map(function(o){
+  /* A picked-up order leaves the active list; in its place a one-time
+     Google review ask appears, so the customer can still review after
+     pickup even if they skipped the review on the confirmation screen. */
+  var banners = completed.slice().reverse().map(function(o){
+    return '<div class="review-ask" style="margin:0 0 14px"><p><strong>Order '+o.ref+' picked up — enjoyed it?</strong> Leave us a Google review — it takes a few seconds and really helps our little pink shop.</p><div class="cta-row"><a class="btn btn-pink" href="https://www.google.com/maps/search/?api=1&amp;query=Boba+Chingona+320+S+Gaffey+St+San+Pedro+CA+90731" target="_blank" rel="noopener">Leave a Google Review</a><button class="btn btn-ghost" type="button" data-dismiss-review="'+o.ref+'">Not now</button></div></div>';
+  }).join('');
+  if (!active.length){
+    box.innerHTML = banners + '<div class="dash-empty"><strong>No orders in progress</strong>Picked-up orders leave this list — place a new order from the menu any time.</div>';
+    return;
+  }
+  box.innerHTML = banners + active.slice().reverse().map(function(o){
     var pillClass = o.status==='Preparing' ? 'preparing' : o.status==='Ready' ? 'ready' : o.status==='Done' ? 'done' : '';
     var items = o.items.map(function(it){
       return '<li><span>'+it.qty+' × '+esc(it.name)+'</span><span>'+(it.price==null?'In store':money(it.price*it.qty))+'</span></li>';
@@ -988,6 +1005,13 @@ function openMyOrders(){
   renderMyOrders();
   drawer.querySelector('.drawer-body').scrollTop = 0;
 }
+document.addEventListener('click', function(e){
+  var d = e.target.closest('[data-dismiss-review]');
+  if (!d) return;
+  var ref = d.getAttribute('data-dismiss-review');
+  myOrders.forEach(function(o){ if (o.ref === ref) o.reviewDismissed = true; });
+  renderMyOrders();
+});
 document.getElementById('myOrdersBtn').addEventListener('click', openMyOrders);
 document.getElementById('trackOrderBtn').addEventListener('click', openMyOrders);
 document.getElementById('backToCartBtn').addEventListener('click', openCart);
